@@ -1,70 +1,93 @@
-# AVA — AI Voice HR Assistant
 
-**Smarter Candidate Detail Checks for the HR Interview**
+# AVA – AI Voice HR Assistant
 
-**AVA** is an interactive, voice-first virtual HR assistant that verifies and updates a candidate's saved personal details (`Name`, `Email`, `Phone`, `Address`) before their HR interview begins.
+AVA is an AI-powered voice assistant designed to help HR teams verify and update candidate details before an interview.
 
----
+It interacts with candidates through natural voice conversations, identifies missing or incorrect information, asks relevant follow-up questions, and updates details only after candidate confirmation.
 
-## Key Features
+## Features
 
-- **Original Animated Avatar:** Custom SVG + CSS/JS character (`Idle`, `Listening`, `Thinking`, `Speaking`, `Completed`) with eye-tracking, lip-sync, and hands-free microphone capture (plus text fallback).
-- **Dynamic AI Conversation:** Powered by **Groq LLM** (`openai/gpt-oss-120b` or `llama-3.3-70b-versatile`) with structured JSON outputs—supports natural replies, clarifications, and multiple updates in one sentence.
-- **Full Voice Pipeline:** **Groq Whisper** (`whisper-large-v3-turbo`) for Speech-to-Text and **Groq Orpheus** (`canopylabs/orpheus-v1-english`) for Text-to-Speech.
-- **Smart Validation:** Checks each field independently using `email-validator` and `phonenumbers`, skipping already-valid fields.
-- **Safe Persistence:** Stores candidates, sessions, and `correction_history` in **SQLite**. Records are updated **only after explicit candidate confirmation**.
+- Interactive, custom-designed AI avatar.
+- Natural voice conversations.
+- Speech-to-text and text-to-speech.
+- AI-powered understanding of candidate responses.
+- Verification of name, email, phone number, and address.
+- Dynamic follow-up questions based on candidate responses.
+- Supports multiple corrections in a single response.
+- Updates candidate details only after confirmation.
+- Stores candidate information and correction history in SQLite.
+- Text-based interaction as an alternative to voice.
 
----
+## Tech Stack
+
+- **Frontend:** Streamlit, HTML, CSS, JavaScript
+- **Backend:** Python
+- **LLM:** Groq
+- **Speech-to-Text:** Groq Whisper
+- **Text-to-Speech:** Groq Orpheus
+- **Database:** SQLite
+- **Validation:** Pydantic and Python validation libraries
 
 ## Project Structure
 
 ```text
 HR_assist/
-├── app.py                        # Streamlit frontend (UI only)
-├── requirements.txt              # Python dependencies
-├── .env.example                  # Environment template
-├── data/ava_hr.db                # SQLite database (auto-created & seeded)
+├── app.py
+├── requirements.txt
+├── .env.example
+├── data/
+│   └── ava_hr.db
 ├── src/
-│   ├── config.py                 # .env settings loader
-│   ├── backend/service.py        # Backend facade for UI
-│   ├── audio/groq_speech.py      # Groq Whisper STT + Orpheus TTS
-│   ├── llm/                      # Groq LLM client & prompts
-│   ├── domain/                   # Models, validators & question planner
-│   ├── services/                 # Conversation & verification engine
-│   ├── db/                       # SQLite schema & repository
-│   └── ui/                       # AVA voice component, styles & views
-└── tests/                        # Unit & scenario tests
+│   ├── config.py
+│   ├── backend/
+│   │   └── service.py
+│   ├── audio/
+│   │   └── groq_speech.py
+│   ├── llm/
+│   ├── domain/
+│   ├── services/
+│   ├── db/
+│   └── ui/
+└── tests/
 ```
+
+## Getting Started
+
+### 1. Clone the Repository
+
+```bash
+git clone <your-repository-url>
+cd HR_assist
+```
+
+### 2. Install Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 3. Configure Environment Variables
+
+Create a `.env` file in the project root and add your Groq API key and model configurations.
+
+Refer to `.env.example` for the required variables.
+
+### 4. Run the Application
+
+```bash
+streamlit run app.py
+```
+
+## Security
+
+- API keys are stored in environment variables.
+- Sensitive credentials are not exposed in the frontend.
+- Candidate information is updated only after explicit confirmation.
+
+## Project Scope
+
+AVA focuses on candidate detail verification and correction before an HR interview. It is not designed to conduct the complete HR interview.
 
 ---
 
-## Quick Setup
-
-1. **Install dependencies**
-   ```powershell
-   pip install -r requirements.txt
-   ```
-
-2. **Configure `.env`**
-   ```powershell
-   copy .env.example .env
-   ```
-   Set your key in `.env`:
-   ```env
-   GROQ_API_KEY=gsk_your_key_here
-   ```
-   *(If using Groq Orpheus TTS for the first time, accept the model terms once in [Groq Console](https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english).)*
-
-3. **Run the app**
-   ```powershell
-   streamlit run app.py
-   ```
-   Click **`Start Hands-Free Voice`** on AVA's card, allow microphone access, and speak naturally.
-
----
-
-## Run Tests
-
-```powershell
-python -m unittest discover -s tests -v
-```
+**AVA – Making candidate verification smarter and simpler.**
