@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #F8FAFC;
+      overflow: hidden;
+    }
+    .stage-card {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      padding: 24px 28px;
+      min-height: 360px;
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(17, 24, 39, 0.96), rgba(30, 41, 59, 0.9));
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      box-shadow: 0 20px 45px rgba(2, 6, 23, 0.55);
+    }
+    .avatar-column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex-shrink: 0;
+      width: 222px;
+    }
+    .halo-wrap {
+      position: relative;
+      width: 192px;
+      height: 192px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      background: radial-gradient(circle, rgba(56,189,248,0.16) 0%, rgba(15,23,42,0.5) 72%);
+      border: 2px solid #38BDF8;
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.25);
+      transition: border-color 0.35s ease, box-shadow 0.35s ease, transform 0.25s ease;
+    }
+    .halo-wrap:hover {
+      transform: scale(1.02);
+    }
+    .halo-wrap[data-state="speaking"] {
+      border-color: #38BDF8;
+      animation: haloPulse 1.1s ease-in-out infinite;
+    }
+    .halo-wrap[data-state="thinking"] {
+      border-color: #A78BFA;
+      animation: haloThink 1.7s ease-in-out infinite;
+    }
+    .halo-wrap[data-state="listening"] {
+      border-color: #60A5FA;
+      box-shadow: 0 0 32px rgba(96, 165, 250, 0.45);
+    }
+    .halo-wrap[data-state="listening"].hearing-speech {
+      border-color: #34D399;
+      box-shadow: 0 0 42px rgba(52, 211, 153, 0.6);
+    }
+    .halo-wrap[data-state="completed"] {
+      border-color: #34D399;
+      box-shadow: 0 0 36px rgba(52, 211, 153, 0.48);
+    }
+    @keyframes haloPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 24px rgba(56,189,248,0.32); }
+      50% { transform: scale(1.028); box-shadow: 0 0 42px rgba(56,189,248,0.65); }
+    }
+    @keyframes haloThink {
+      0%, 100% { box-shadow: 0 0 18px rgba(167,139,250,0.28); }
+      50% { box-shadow: 0 0 36px rgba(167,139,250,0.62); }
+    }
+
+    svg.ava-svg {
+      width: 174px;
+      height: 174px;
+      overflow: visible;
+    }
+    .ava-body {
+      transform-origin: 100px 150px;
+      animation: breathe 4.2s ease-in-out infinite;
+    }
+    .ava-head {
+      transform-origin: 100px 96px;
+      transition: transform 0.35s ease;
+    }
+    .halo-wrap[data-state="listening"] .ava-head {
+      transform: rotate(-2.5deg) translateY(-1px);
+    }
+    .halo-wrap[data-state="thinking"] .ava-head {
+      transform: rotate(2.5deg) translateY(-2px);
+    }
+    .halo-wrap[data-state="speaking"] .ava-head {
+      animation: subtleSpeakTilt 2.4s ease-in-out infinite;
+    }
+    .ava-eyes {
+      transform-origin: 100px 85px;
+      animation: blink 4.4s infinite;
+    }
+    .ava-pupils {
+      transition: transform 0.14s ease-out;
+    }
+    .halo-wrap[data-state="thinking"] .ava-pupils {
+      transform: translate(2.5px, -2.8px) !important;
+    }
+
+    .ava-mouth-idle { opacity: 1; }
+    .ava-mouth-smile { opacity: 0; }
+    .ava-mouth-talk-mid { opacity: 0; }
+    .ava-mouth-talk-wide { opacity: 0; }
+
+    .halo-wrap[data-state="completed"] .ava-mouth-idle { opacity: 0; }
+    .halo-wrap[data-state="completed"] .ava-mouth-smile { opacity: 1; }
+
+    .halo-wrap[data-state="speaking"] .ava-mouth-idle { opacity: 0; }
+    .halo-wrap[data-state="speaking"][data-mouth="0"] .ava-mouth-idle { opacity: 1; }
+    .halo-wrap[data-state="speaking"][data-mouth="1"] .ava-mouth-talk-mid { opacity: 1; }
+    .halo-wrap[data-state="speaking"][data-mouth="2"] .ava-mouth-talk-wide { opacity: 1; }
+
+    @keyframes breathe {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-2px); }
+    }
+    @keyframes subtleSpeakTilt {
+      0%, 100% { transform: rotate(0deg) translateY(0px); }
+      50% { transform: rotate(-1.5deg) translateY(-1.5px); }
+    }
+    @keyframes blink {
+      0%, 92%, 100% { transform: scaleY(1); }
+      96% { transform: scaleY(0.08); }
+    }
+
+    .voice-bars {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 4px;
+      height: 16px;
+      margin-top: 8px;
+      opacity: 0.25;
+      transition: opacity 0.25s ease;
+    }
+    .voice-bars.active { opacity: 1; }
+    .voice-bars span {
+      width: 3.5px;
+      height: 4px;
+      border-radius: 999px;
+      background: #38BDF8;
+    }
+    .voice-bars.active span {
+      animation: waveBar 0.48s ease-in-out infinite alternate;
+    }
+    .voice-bars.active span:nth-child(2) { animation-delay: 0.1s; }
+    .voice-bars.active span:nth-child(3) { animation-delay: 0.22s; }
+    .voice-bars.active span:nth-child(4) { animation-delay: 0.12s; }
+    .voice-bars.active span:nth-child(5) { animation-delay: 0.3s; }
+    @keyframes waveBar {
+      0% { height: 4px; opacity: 0.6; }
+      100% { height: 15px; opacity: 1; }
+    }
+
+    .ava-name-row {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ava-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      letter-spacing: 0.05em;
+      color: #F8FAFC;
+    }
+    .state-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7DD3FC;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .state-pill.listening {
+      background: rgba(96, 165, 250, 0.18);
+      color: #93C5FD;
+      border-color: rgba(96, 165, 250, 0.45);
+    }
+    .state-pill.thinking {
+      background: rgba(167, 139, 250, 0.18);
+      color: #C4B5FD;
+      border-color: rgba(167, 139, 250, 0.45);
+    }
+    .state-pill.completed {
+      background: rgba(52, 211, 153, 0.18);
+      color: #6EE7B7;
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+    .ava-role {
+      font-size: 0.73rem;
+      color: #94A3B8;
+      margin-top: 2px;
+    }
+
+    .speech-column {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .ctx-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-height: 28px;
+    }
+    .voice-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+      flex-wrap: wrap;
+    }
+    .voice-btn {
+      background: rgba(30, 41, 59, 0.92);
+      color: #E2E8F0;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.73rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .voice-btn:hover {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+    .voice-btn.active {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6EE7B7;
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+    .voice-btn.muted {
+      color: #94A3B8;
+      border-color: rgba(148, 163, 184, 0.18);
+    }
+
+    .ctx-pill {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7DD3FC;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .ctx-pill.confirm {
+      background: rgba(245, 158, 11, 0.16);
+      color: #FCD34D;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .ctx-pill.success {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6EE7B7;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .speech-bubble {
+      position: relative;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 18px;
+      padding: 20px 22px;
+      font-size: 1.04rem;
+      line-height: 1.56;
+      color: #F1F5F9;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .speech-bubble::before {
+      content: "";
+      position: absolute;
+      left: -9px;
+      top: 38px;
+      width: 16px;
+      height: 16px;
+      background: #0F172A;
+      border-left: 1px solid rgba(148, 163, 184, 0.22);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      transform: rotate(45deg);
+    }
+
+    .mic-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 22px;
+    }
+    .mic-meter-track {
+      width: 110px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .mic-meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38BDF8, #34D399);
+      transition: width 0.08s linear;
+    }
+    .voice-hint {
+      font-size: 0.74rem;
+      color: #94A3B8;
+    }
+
+    .thinking-dots {
+      display: inline-flex;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .thinking-dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #A78BFA;
+      animation: dotBounce 1.1s infinite ease-in-out;
+    }
+    .thinking-dots span:nth-child(2) { animation-delay: 0.18s; }
+    .thinking-dots span:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes dotBounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40% { transform: translateY(-5px); opacity: 1; }
+    }
+
+    @media (max-width: 640px) {
+      .stage-card { flex-direction: column; padding: 18px; gap: 16px; }
+      .speech-bubble::before { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-card" class="stage-card">
+    <div class="avatar-column">
+      <div id="ava-halo" class="halo-wrap" data-state="idle" data-mouth="0" title="Click AVA to replay her voice">
+        <svg class="ava-svg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-label="AVA Virtual HR Assistant">
+          <defs>
+            <linearGradient id="blazerGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#1E3A8A"/>
+              <stop offset="100%" stop-color="#0F766E"/>
+            </linearGradient>
+            <linearGradient id="hairGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#1E293B"/>
+              <stop offset="100%" stop-color="#0F172A"/>
+            </linearGradient>
+            <linearGradient id="skinGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#F6D0B1"/>
+              <stop offset="100%" stop-color="#E7B38E"/>
+            </linearGradient>
+          </defs>
+
+          <g class="ava-body">
+            <path d="M55 82 C53 42, 147 42, 145 82 L149 125 C135 131, 65 131, 51 125 Z" fill="url(#hairGrad)"/>
+            <path d="M38 192 C42 150, 72 138, 100 138 C128 138, 158 150, 162 192 Z" fill="url(#blazerGrad)"/>
+            <path d="M84 139 L100 167 L116 139 Z" fill="#F8FAFC"/>
+            <path d="M86 138 L94 156 L100 144 L106 156 L114 138 Z" fill="#E2E8F0"/>
+            <rect x="122" y="160" width="14" height="9" rx="2" fill="#38BDF8" opacity="0.7"/>
+            <rect x="89" y="121" width="22" height="22" rx="10" fill="#E5AF88"/>
+
+            <g class="ava-head">
+              <path d="M64 78 C64 52, 136 52, 136 78 C136 108, 121 128, 100 128 C79 128, 64 108, 64 78 Z" fill="url(#skinGrad)"/>
+              <ellipse cx="77" cy="100" rx="7" ry="4" fill="#F43F5E" opacity="0.16"/>
+              <ellipse cx="123" cy="100" rx="7" ry="4" fill="#F43F5E" opacity="0.16"/>
+              <path d="M62 80 C62 46, 138 44, 138 80 C128 64, 108 62, 92 67 C79 71, 69 75, 62 80 Z" fill="url(#hairGrad)"/>
+              <path d="M75 76 Q83 72 91 75" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+              <path d="M109 75 Q117 72 125 76" stroke="#1E293B" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+
+              <g class="ava-eyes">
+                <ellipse cx="83" cy="86" rx="6.3" ry="5.5" fill="#FFFFFF"/>
+                <ellipse cx="117" cy="86" rx="6.3" ry="5.5" fill="#FFFFFF"/>
+                <g id="ava-pupils" class="ava-pupils">
+                  <circle cx="83.5" cy="86" r="3.4" fill="#0F172A"/>
+                  <circle cx="117.5" cy="86" r="3.4" fill="#0F172A"/>
+                  <circle cx="84.8" cy="84.6" r="1.15" fill="#FFFFFF"/>
+                  <circle cx="118.8" cy="84.6" r="1.15" fill="#FFFFFF"/>
+                </g>
+              </g>
+
+              <path d="M100 89 L98 99 L102 100" stroke="#C98D68" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+              <path class="ava-mouth-idle" d="M90 110 Q100 116 110 110" stroke="#9F4E4E" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+              <path class="ava-mouth-smile" d="M87 108 Q100 121 113 108" stroke="#9F4E4E" stroke-width="2.9" stroke-linecap="round" fill="none"/>
+              <ellipse class="ava-mouth-talk-mid" cx="100" cy="111" rx="6.8" ry="3.2" fill="#88393D"/>
+              <g class="ava-mouth-talk-wide">
+                <ellipse cx="100" cy="111" rx="8.0" ry="5.6" fill="#7F1D1D"/>
+                <path d="M94 108.5 Q100 110 106 108.5" stroke="#F8FAFC" stroke-width="1.5" stroke-linecap="round"/>
+              </g>
+            </g>
+
+            <path d="M62 88 C58 98, 62 110, 72 114" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round" fill="none" opacity="0.8"/>
+            <circle cx="62" cy="87" r="3.5" fill="#38BDF8"/>
+          </g>
+        </svg>
+      </div>
+
+      <div id="voice-bars" class="voice-bars" aria-hidden="true">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+
+      <div class="ava-name-row">
+        <span class="ava-title">AVA</span>
+        <span id="ava-badge" class="state-pill">Idle</span>
+      </div>
+      <div class="ava-role">Virtual HR Verification Specialist</div>
+    </div>
+
+    <div class="speech-column">
+      <div class="ctx-row">
+        <div id="ctx-container"></div>
+        <div class="voice-controls">
+          <button id="btn-handsfree" class="voice-btn" type="button" title="Toggle hands-free voice listening">Start Hands-Free Voice</button>
+          <button id="btn-send-now" class="voice-btn" type="button" style="display:none;" title="Finish speaking and send now">Send Speech</button>
+          <button id="btn-replay" class="voice-btn" type="button" title="Replay AVA voice">&#9654; Speak</button>
+          <button id="btn-mute" class="voice-btn" type="button" title="Mute or unmute AVA voice">&#128266; Voice On</button>
+        </div>
+      </div>
+
+      <div class="speech-bubble">
+        <span id="ava-speech-text"></span>
+        <div id="thinking-dots" class="thinking-dots" style="display:none;"><span></span><span></span><span></span></div>
+      </div>
+
+      <div class="mic-bar-row">
+        <div id="mic-meter-track" class="mic-meter-track" style="display:none;">
+          <div id="mic-meter-fill" class="mic-meter-fill"></div>
+        </div>
+        <div id="voice-status-hint" class="voice-hint">Click Start below to begin hands-free voice verification.</div>
+      </div>
+      <audio id="ava-audio" preload="auto"></audio>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      // ---- Streamlit Component v1 Messaging Protocol ----
+      function sendMsg(type, data) {
+        window.parent.postMessage(
+          Object.assign({ isStreamlitMessage: true, type: type }, data || {}),
+          "*"
+        );
+      }
+      function setFrameHeight() {
+        const h = Math.max(368, document.body.scrollHeight + 4);
+        sendMsg("streamlit:setFrameHeight", { height: h });
+      }
+      function emitComponentValue(val) {
+        sendMsg("streamlit:setComponentValue", { value: val, dataType: "json" });
+      }
+
+      // ---- DOM Elements ----
+      const stageEl = document.getElementById("stage-card");
+      const haloEl = document.getElementById("ava-halo");
+      const badgeEl = document.getElementById("ava-badge");
+      const ctxEl = document.getElementById("ctx-container");
+      const speechEl = document.getElementById("ava-speech-text");
+      const dotsEl = document.getElementById("thinking-dots");
+      const pupilsEl = document.getElementById("ava-pupils");
+      const barsEl = document.getElementById("voice-bars");
+      const btnHandsFree = document.getElementById("btn-handsfree");
+      const btnSendNow = document.getElementById("btn-send-now");
+      const btnReplay = document.getElementById("btn-replay");
+      const btnMute = document.getElementById("btn-mute");
+      const meterTrack = document.getElementById("mic-meter-track");
+      const meterFill = document.getElementById("mic-meter-fill");
+      const hintEl = document.getElementById("voice-status-hint");
+      const audioEl = document.getElementById("ava-audio");
+
+      // ---- Persistent Component State ----
+      let currentArgs = {};
+      let lastRenderedTurnKey = "";
+      let lipTimer = null;
+      let textTimer = null;
+
+      // Audio / Hands-free Mic State
+      let voiceMuted = false;
+      try { voiceMuted = localStorage.getItem("ava_voice_muted") === "true"; } catch (e) {}
+
+      let handsFreeActive = false;
+      let micStream = null;
+      let audioCtx = null;
+      let micSource = null;
+      let processorNode = null;
+      let isCapturingTurn = false;
+      let capturedChunks = [];
+      let speechDetected = false;
+      let speechFrames = 0;
+      let lastSpeechTime = 0;
+      let captureStartTime = 0;
+      let micSampleRate = 16000;
+
+      const SPEECH_THRESHOLD = 0.018;
+      const SILENCE_HANG_MS = 1400;
+      const MAX_CAPTURE_MS = 25000;
+
+      function updateMuteUI() {
+        btnMute.innerHTML = voiceMuted ? "&#128263; Muted" : "&#128266; Voice On";
+        btnMute.classList.toggle("muted", voiceMuted);
+      }
+
+      function updateHandsFreeUI() {
+        const isGreeting = currentArgs.conversation_state === "GREETING";
+        if (handsFreeActive) {
+          btnHandsFree.textContent = "Hands-Free: On";
+        } else {
+          btnHandsFree.textContent = isGreeting ? "Start Hands-Free Voice" : "Hands-Free: Off";
+        }
+        btnHandsFree.classList.toggle("active", handsFreeActive || isGreeting);
+        btnHandsFree.classList.toggle("muted", !handsFreeActive && !isGreeting);
+      }
+
+      function setAvatarVisual(stateName, label) {
+        haloEl.setAttribute("data-state", stateName);
+        if (stateName !== "listening") {
+          haloEl.classList.remove("hearing-speech");
+        }
+        badgeEl.textContent = label;
+        badgeEl.className = "state-pill " + stateName;
+        dotsEl.style.display = stateName === "thinking" ? "inline-flex" : "none";
+      }
+
+      function stopSpeakingVisuals() {
+        if (lipTimer) { clearInterval(lipTimer); lipTimer = null; }
+        haloEl.setAttribute("data-mouth", "0");
+        barsEl.classList.remove("active");
+      }
+
+      function startSpeakingVisuals() {
+        setAvatarVisual("speaking", "Speaking");
+        barsEl.classList.add("active");
+        if (lipTimer) clearInterval(lipTimer);
+        let phase = 1;
+        lipTimer = setInterval(() => {
+          phase = phase === 1 ? 2 : 1;
+          haloEl.setAttribute("data-mouth", String(phase));
+        }, 140);
+      }
+
+      function revealTextSmoothly(text, durationMs) {
+        if (textTimer) clearInterval(textTimer);
+        const words = text.split(" ");
+        let idx = 0;
+        const stepMs = Math.max(20, Math.min(58, Math.floor(durationMs / Math.max(words.length, 1))));
+        textTimer = setInterval(() => {
+          idx += 1;
+          speechEl.textContent = words.slice(0, idx).join(" ");
+          if (idx >= words.length) {
+            clearInterval(textTimer);
+            textTimer = null;
+          }
+        }, stepMs);
+      }
+
+      // ---- 16kHz Mono WAV Encoder ----
+      function downsampleBuffer(buffer, inputRate, targetRate) {
+        if (inputRate === targetRate) return buffer;
+        const ratio = inputRate / targetRate;
+        const newLength = Math.round(buffer.length / ratio);
+        const result = new Float32Array(newLength);
+        let offsetResult = 0;
+        let offsetBuffer = 0;
+        while (offsetResult < result.length) {
+          const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+          let accum = 0, count = 0;
+          for (let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++) {
+            accum += buffer[i];
+            count++;
+          }
+          result[offsetResult] = count > 0 ? accum / count : 0;
+          offsetResult++;
+          offsetBuffer = nextOffsetBuffer;
+        }
+        return result;
+      }
+
+      function encodeWav16k(chunks, inputRate) {
+        let totalLen = 0;
+        for (const c of chunks) totalLen += c.length;
+        const merged = new Float32Array(totalLen);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.length;
+        }
+        const samples = downsampleBuffer(merged, inputRate, 16000);
+        const buffer = new ArrayBuffer(44 + samples.length * 2);
+        const view = new DataView(buffer);
+
+        function writeStr(off, s) {
+          for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+        }
+        writeStr(0, "RIFF");
+        view.setUint32(4, 36 + samples.length * 2, true);
+        writeStr(8, "WAVE");
+        writeStr(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, 16000, true);
+        view.setUint32(28, 32000, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, "data");
+        view.setUint32(40, samples.length * 2, true);
+
+        let pos = 44;
+        for (let i = 0; i < samples.length; i++) {
+          const s = Math.max(-1, Math.min(1, samples[i]));
+          view.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+          pos += 2;
+        }
+        return new Uint8Array(buffer);
+      }
+
+      function uint8ToBase64(bytes) {
+        let binary = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(binary);
+      }
+
+      // ---- Microphone Capture + VAD ----
+      async function ensureMicStream() {
+        if (micStream && audioCtx && processorNode) {
+          if (audioCtx.state === "suspended") await audioCtx.resume();
+          return true;
+        }
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioCtx();
+          micSampleRate = audioCtx.sampleRate || 16000;
+          micSource = audioCtx.createMediaStreamSource(micStream);
+          processorNode = audioCtx.createScriptProcessor(2048, 1, 1);
+
+          processorNode.onaudioprocess = (ev) => {
+            if (!isCapturingTurn) return;
+            const input = ev.inputBuffer.getChannelData(0);
+            capturedChunks.push(new Float32Array(input));
+
+            let sumSq = 0;
+            for (let i = 0; i < input.length; i++) sumSq += input[i] * input[i];
+            const rms = Math.sqrt(sumSq / input.length);
+            const pct = Math.min(100, Math.round(rms * 900));
+            meterFill.style.width = pct + "%";
+
+            const now = Date.now();
+            if (rms > SPEECH_THRESHOLD) {
+              speechFrames += 1;
+              if (speechFrames >= 2) {
+                speechDetected = true;
+                lastSpeechTime = now;
+                haloEl.classList.add("hearing-speech");
+                hintEl.textContent = "Hearing you... speak naturally, pause when done.";
+              }
+            } else {
+              speechFrames = 0;
+              if (speechDetected && now - lastSpeechTime >= SILENCE_HANG_MS) {
+                finalizeAndSendSpeech();
+                return;
+              }
+            }
+            if (now - captureStartTime >= MAX_CAPTURE_MS) {
+              if (speechDetected) finalizeAndSendSpeech();
+              else {
+                // Reset empty buffer window without sending silence
+                capturedChunks = [];
+                captureStartTime = now;
+              }
+            }
+          };
+
+          // Connect through zero-gain node so script processor ticks without mic echo
+          const silentGain = audioCtx.createGain();
+          silentGain.gain.value = 0;
+          micSource.connect(processorNode);
+          processorNode.connect(silentGain);
+          silentGain.connect(audioCtx.destination);
+          return true;
+        } catch (err) {
+          handsFreeActive = false;
+          updateHandsFreeUI();
+          hintEl.textContent = "Microphone access blocked or unavailable. Use text box below or allow mic.";
+          return false;
+        }
+      }
+
+      function pauseListening() {
+        isCapturingTurn = false;
+        speechDetected = false;
+        speechFrames = 0;
+        capturedChunks = [];
+        meterTrack.style.display = "none";
+        meterFill.style.width = "0%";
+        btnSendNow.style.display = "none";
+        haloEl.classList.remove("hearing-speech");
+      }
+
+      async function beginHandsFreeListening() {
+        const convState = currentArgs.conversation_state || "";
+        if (!handsFreeActive || convState === "GREETING" || convState === "HANDOFF" || convState === "VERIFICATION_COMPLETE") {
+          return;
+        }
+        if (currentArgs.avatar_state === "thinking") return;
+
+        const ready = await ensureMicStream();
+        if (!ready) return;
+
+        capturedChunks = [];
+        speechDetected = false;
+        speechFrames = 0;
+        captureStartTime = Date.now();
+        lastSpeechTime = Date.now();
+        isCapturingTurn = true;
+        meterTrack.style.display = "block";
+        btnSendNow.style.display = "inline-block";
+        setAvatarVisual("listening", "Listening");
+        hintEl.textContent = "Hands-free mic listening... go ahead and speak.";
+      }
+
+      function finalizeAndSendSpeech() {
+        if (!isCapturingTurn) return;
+        const chunksToSend = capturedChunks.slice();
+        const hadSpeech = speechDetected;
+        pauseListening();
+
+        if (!hadSpeech || chunksToSend.length < 2) {
+          if (handsFreeActive) beginHandsFreeListening();
+          return;
+        }
+
+        setAvatarVisual("thinking", "Thinking...");
+        hintEl.textContent = "Sending your voice to Groq Whisper...";
+        const wavBytes = encodeWav16k(chunksToSend, micSampleRate);
+        const audioB64 = uint8ToBase64(wavBytes);
+        emitComponentValue({
+          id: "voice_" + Date.now(),
+          action: "voice_audio",
+          audio_b64: audioB64
+        });
+      }
+
+      // ---- Audio Playback (Groq TTS WAV + Web Speech fallback if TTS unavailable) ----
+      function onAvaFinishedSpeaking() {
+        stopSpeakingVisuals();
+        const convState = currentArgs.conversation_state || "";
+        if (convState === "HANDOFF" || convState === "VERIFICATION_COMPLETE") {
+          setAvatarVisual("completed", "Completed");
+          hintEl.textContent = "Verification completed! Ready for your HR interview.";
+          pauseListening();
+          return;
+        }
+        if (handsFreeActive && convState !== "GREETING") {
+          beginHandsFreeListening();
+        } else {
+          setAvatarVisual("listening", "Listening");
+          hintEl.textContent = handsFreeActive
+            ? "Click Start below to begin hands-free conversation."
+            : "Enable Hands-Free above or type your reply below.";
+        }
+      }
+
+      function speakWithBrowserFallback(text) {
+        if (!("speechSynthesis" in window)) {
+          startSpeakingVisuals();
+          setTimeout(onAvaFinishedSpeaking, 1800);
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          const voices = window.speechSynthesis.getVoices() || [];
+          const pick = voices.find(v => v.lang.startsWith("en") && /Aria|Jenny|Zira|Hazel|Natural/i.test(v.name))
+            || voices.find(v => v.lang.startsWith("en"));
+          if (pick) utter.voice = pick;
+          utter.rate = 1.03;
+          let started = false;
+          utter.onstart = () => {
+            started = true;
+            startSpeakingVisuals();
+            hintEl.textContent = "AVA is speaking (local fallback voice while Groq TTS awaits terms)...";
+          };
+          utter.onend = onAvaFinishedSpeaking;
+          utter.onerror = onAvaFinishedSpeaking;
+          window.speechSynthesis.speak(utter);
+          setTimeout(() => {
+            if (!started && !window.speechSynthesis.speaking) onAvaFinishedSpeaking();
+          }, 700);
+        } catch (e) {
+          onAvaFinishedSpeaking();
+        }
+      }
+
+      function playAvaTurnAudio(forcePlay) {
+        pauseListening();
+        const msg = currentArgs.ava_message || "";
+        const audioB64 = currentArgs.audio_b64 || "";
+        const mime = currentArgs.audio_mime || "audio/wav";
+
+        if (forcePlay || !textTimer) {
+          speechEl.textContent = msg;
+        }
+
+        if (voiceMuted && !forcePlay) {
+          onAvaFinishedSpeaking();
+          return;
+        }
+
+        if (!audioB64) {
+          speakWithBrowserFallback(msg);
+          return;
+        }
+
+        try {
+          if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+        } catch (e) {}
+
+        audioEl.src = `data:${mime};base64,${audioB64}`;
+        audioEl.currentTime = 0;
+        audioEl.onplay = () => {
+          startSpeakingVisuals();
+          hintEl.textContent = "AVA is speaking via Groq TTS...";
+        };
+        audioEl.onended = onAvaFinishedSpeaking;
+        audioEl.onerror = () => speakWithBrowserFallback(msg);
+
+        const p = audioEl.play();
+        if (p !== undefined) {
+          p.catch(() => {
+            stopSpeakingVisuals();
+            setAvatarVisual(currentArgs.conversation_state === "HANDOFF" ? "completed" : "idle", "Idle");
+            hintEl.textContent = "Click Speak or Hands-Free: On to unlock AVA's voice.";
+          });
+        }
+      }
+
+      // ---- Context Pill Renderer ----
+      function renderContextChip(args) {
+        ctxEl.innerHTML = "";
+        const span = document.createElement("span");
+        if (args.conversation_state === "AWAITING_CONFIRMATION" && args.pending_summary) {
+          span.className = "ctx-pill confirm";
+          span.textContent = "Awaiting Confirmation: " + args.pending_summary;
+        } else if (args.active_field_label && args.conversation_state === "AWAITING_CANDIDATE_RESPONSE") {
+          span.className = "ctx-pill";
+          span.textContent = "Focus: " + args.active_field_label;
+        } else if (args.conversation_state === "VERIFICATION_COMPLETE" || args.conversation_state === "HANDOFF") {
+          span.className = "ctx-pill success";
+          span.textContent = "Verification Completed \u2022 Ready for HR Interview";
+        } else {
+          return;
+        }
+        ctxEl.appendChild(span);
+      }
+
+      // ---- Render Handler from Streamlit ----
+      function onRender(args) {
+        currentArgs = args || {};
+        renderContextChip(currentArgs);
+        updateMuteUI();
+        updateHandsFreeUI();
+
+        const msg = currentArgs.ava_message || "";
+        const state = currentArgs.avatar_state || "idle";
+        const turnKey = currentArgs.turn_key || "";
+
+        if (state === "thinking") {
+          pauseListening();
+          stopSpeakingVisuals();
+          speechEl.textContent = msg;
+          setAvatarVisual("thinking", "Thinking...");
+          hintEl.textContent = "Processing with Groq AI...";
+          setFrameHeight();
+          return;
+        }
+
+        if (turnKey !== lastRenderedTurnKey) {
+          lastRenderedTurnKey = turnKey;
+          if (state === "speaking" || state === "completed") {
+            revealTextSmoothly(msg, 1900);
+            playAvaTurnAudio(false);
+          } else {
+            speechEl.textContent = msg;
+            setAvatarVisual(state, state.charAt(0).toUpperCase() + state.slice(1));
+          }
+        } else {
+          speechEl.textContent = msg;
+        }
+
+        if (currentArgs.conversation_state === "HANDOFF" || currentArgs.conversation_state === "VERIFICATION_COMPLETE") {
+          pauseListening();
+          handsFreeActive = false;
+          updateHandsFreeUI();
+        }
+        setFrameHeight();
+      }
+
+      // ---- UI Controls & Eye Tracking ----
+      stageEl.addEventListener("mousemove", (e) => {
+        if (haloEl.getAttribute("data-state") === "thinking") return;
+        const rect = haloEl.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = Math.max(-2.6, Math.min(2.6, (e.clientX - cx) / 70));
+        const dy = Math.max(-2.0, Math.min(2.0, (e.clientY - cy) / 70));
+        pupilsEl.style.transform = `translate(${dx}px, ${dy}px)`;
+      });
+      stageEl.addEventListener("mouseleave", () => {
+        pupilsEl.style.transform = "translate(0px, 0px)";
+      });
+
+      haloEl.addEventListener("click", () => playAvaTurnAudio(true));
+      btnReplay.addEventListener("click", () => playAvaTurnAudio(true));
+
+      btnMute.addEventListener("click", () => {
+        voiceMuted = !voiceMuted;
+        try { localStorage.setItem("ava_voice_muted", voiceMuted ? "true" : "false"); } catch (e) {}
+        updateMuteUI();
+        if (voiceMuted) {
+          audioEl.pause();
+          try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (e) {}
+          onAvaFinishedSpeaking();
+        } else {
+          playAvaTurnAudio(true);
+        }
+      });
+
+      btnHandsFree.addEventListener("click", async () => {
+        handsFreeActive = !handsFreeActive;
+        updateHandsFreeUI();
+        if (handsFreeActive) {
+          const ok = await ensureMicStream();
+          if (!ok) return;
+          if (currentArgs.conversation_state === "GREETING") {
+            emitComponentValue({ id: "start_" + Date.now(), action: "start_verification" });
+          } else {
+            beginHandsFreeListening();
+          }
+        } else {
+          pauseListening();
+          setAvatarVisual("idle", "Idle");
+          hintEl.textContent = "Hands-free mic paused. Click Hands-Free: Off to resume or type below.";
+        }
+      });
+
+      btnSendNow.addEventListener("click", () => {
+        speechDetected = true;
+        finalizeAndSendSpeech();
+      });
+
+      window.addEventListener("message", (event) => {
+        if (event.data && event.data.type === "streamlit:render") {
+          onRender(event.data.args);
+        }
+      });
+
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.getVoices();
+      }
+      updateMuteUI();
+      updateHandsFreeUI();
+      sendMsg("streamlit:componentReady", { apiVersion: 1 });
+      setFrameHeight();
+    })();
+  </script>
+</body>
+</html>

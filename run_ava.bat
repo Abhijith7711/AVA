@@ -1,0 +1,3 @@
+@echo off
+echo Starting AVA - Virtual HR Assistant...
+streamlit run app.py

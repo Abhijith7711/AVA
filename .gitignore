@@ -1,0 +1,13 @@
+# Environment & secrets
+.env
+
+# Python bytecode & test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Local SQLite database
+data/*.db
+data/*.db-wal
+data/*.db-shm
