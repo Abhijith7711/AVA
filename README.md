@@ -68,7 +68,8 @@ pip install -r requirements.txt
 
 ### 3. Configure Environment Variables
 
-Create a `.env` file in the project root and add your Groq API key and model configurations.
+For local development, create a `.env` file in the project root and add your Groq API key
+and model configurations. On Streamlit Cloud, add `GROQ_API_KEY` to the app's Secrets instead.
 
 Refer to `.env.example` for the required variables.
 

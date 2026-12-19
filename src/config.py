@@ -1,13 +1,15 @@
-"""Application configuration loaded from environment variables (.env)."""
+"""Application configuration loaded from Streamlit secrets and local environment."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Optional
 
+import streamlit as st
 from dotenv import load_dotenv
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from streamlit.errors import StreamlitSecretNotFoundError
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -49,5 +51,12 @@ class Settings(BaseSettings):
 
 
 def get_settings() -> Settings:
-    """Create and return application settings."""
+    """Create settings, preferring Streamlit Cloud secrets when available."""
+    try:
+        groq_api_key = st.secrets.get("GROQ_API_KEY")
+    except StreamlitSecretNotFoundError:
+        groq_api_key = None
+
+    if groq_api_key:
+        return Settings(groq_api_key=groq_api_key)
     return Settings()

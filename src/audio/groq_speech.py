@@ -173,7 +173,10 @@ class GroqSpeechService:
         if not has_audible_speech(audio_bytes):
             return "", "No clear speech detected. Please speak into the microphone or type your reply."
         if self._client is None:
-            return "", "GROQ_API_KEY is not configured in .env for Groq Whisper STT."
+            return (
+                "",
+                "GROQ_API_KEY is not configured in Streamlit Secrets or .env for Groq Whisper STT.",
+            )
 
         try:
             transcription = self._client.audio.transcriptions.create(
@@ -194,7 +197,10 @@ class GroqSpeechService:
         if not chunks:
             return None, None
         if self._client is None:
-            return None, "GROQ_API_KEY is not configured in .env for Groq TTS."
+            return (
+                None,
+                "GROQ_API_KEY is not configured in Streamlit Secrets or .env for Groq TTS.",
+            )
 
         wav_parts: list[bytes] = []
         try:

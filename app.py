@@ -55,7 +55,10 @@ def main() -> None:
     backend = get_backend()
 
     if not backend.is_groq_configured:
-        st.warning("Add `GROQ_API_KEY` to `.env` to enable AVA's voice and AI conversation.")
+        st.warning(
+            "Configure `GROQ_API_KEY` in Streamlit Secrets or your local `.env` "
+            "to enable AVA's voice and AI conversation."
+        )
 
     candidates = backend.list_candidates()
     if not candidates:

@@ -109,7 +109,7 @@ class GroqLLMService:
 
     def _chat_json(self, messages: list[dict[str, str]], temperature: float, max_tokens: int) -> str:
         if self._client is None:
-            raise RuntimeError("GROQ_API_KEY is not configured in .env.")
+            raise RuntimeError("GROQ_API_KEY is not configured in Streamlit Secrets or .env.")
 
         model_name = self.settings.groq_llm_model
         kwargs: dict[str, Any] = {
@@ -143,7 +143,10 @@ class GroqLLMService:
     ) -> tuple[str, Optional[str]]:
         """Generate AVA's dynamic greeting via Groq LLM."""
         if self._client is None:
-            return fallback_text, "GROQ_API_KEY not configured in .env. Add your key to enable Groq AI."
+            return fallback_text, (
+                "GROQ_API_KEY is not configured in Streamlit Secrets or .env. "
+                "Add your key to enable Groq AI."
+            )
         try:
             raw = self._chat_json(
                 build_greeting_messages(candidate, assessments),
@@ -167,7 +170,7 @@ class GroqLLMService:
     ) -> tuple[Optional[GroqTurnDecision], Optional[str]]:
         """Interpret candidate utterance and return structured GroqTurnDecision."""
         if self._client is None:
-            return None, "GROQ_API_KEY is missing. Please add it to your .env file and restart."
+            return None, "GROQ_API_KEY is missing. Configure it in Streamlit Secrets or .env."
 
         messages = build_reasoning_messages(
             state=state,
