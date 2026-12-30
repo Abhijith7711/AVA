@@ -46,8 +46,8 @@ class FakeGroqLLMService:
     def is_configured(self) -> bool:
         return True
 
-    def generate_greeting(self, candidate, assessments, fallback_text: str) -> tuple[str, Optional[str]]:
-        return f"AI Greeting for {candidate.full_name}", None
+    def generate_reply(self, situation: str, fallback_text: str) -> tuple[str, Optional[str]]:
+        return f"AI: {situation}", None
 
     def reason_turn(
         self,
@@ -69,21 +69,6 @@ class FakeGroqLLMService:
             None,
         )
 
-    def phrase_outcome(
-        self,
-        candidate,
-        assessments,
-        pending_proposals,
-        just_saved_fields,
-        just_rejected_fields,
-        validation_errors,
-        next_focus_field,
-        is_complete,
-        fallback_text: str,
-        required_substrings=None,
-    ) -> tuple[str, Optional[str]]:
-        return fallback_text, None
-
 
 class TestGroqConversationScenarios(unittest.TestCase):
     def setUp(self) -> None:
@@ -100,15 +85,40 @@ class TestGroqConversationScenarios(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
+    def _insert_valid_candidate(self) -> int:
+        from src.db.schema import utc_now_iso
+
+        with self.repo._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO candidates (
+                    full_name, email, phone, address,
+                    needs_reconfirm, verification_status, updated_at
+                )
+                VALUES (?, ?, ?, ?, 0, 'PENDING', ?)
+                """,
+                (
+                    "Ananya",
+                    "ananya@gmail.com",
+                    "+91 9847012345",
+                    "Flat 4B, Skyline Apartments, MG Road, Kochi, Kerala 682016",
+                    utc_now_iso(),
+                ),
+            )
+            conn.commit()
+            assert cur.lastrowid is not None
+            return int(cur.lastrowid)
+
     def test_all_valid_candidate_completes_without_unnecessary_questions(self) -> None:
-        out = self.engine.start_or_resume_session(2)
+        cid = self._insert_valid_candidate()
+        out = self.engine.start_or_resume_session(cid)
         self.assertEqual(out.session.current_state, ConversationState.GREETING)
         self.assertEqual(out.audio_bytes, b"RIFF_FAKE_WAV")
 
         out = self.engine.begin_verification(out.session.session_id)
         self.assertEqual(out.session.current_state, ConversationState.HANDOFF)
         self.assertEqual(out.avatar_state, AvatarState.COMPLETED)
-        self.assertEqual(self.repo.get_candidate(2).verification_status, VerificationStatus.VERIFIED)
+        self.assertEqual(self.repo.get_candidate(cid).verification_status, VerificationStatus.VERIFIED)
 
     def test_multi_field_extraction_confirmation_rejection_and_completion(self) -> None:
         out = self.engine.start_or_resume_session(1)
@@ -189,7 +199,8 @@ class TestGroqConversationScenarios(unittest.TestCase):
         self.assertEqual(self.repo.get_candidate(1).verification_status, VerificationStatus.VERIFIED)
 
     def test_ai_semantic_review_flags_stale_field_even_if_technically_valid(self) -> None:
-        out = self.engine.start_or_resume_session(2)  # Ananya Nair (all technically valid)
+        cid = self._insert_valid_candidate()
+        out = self.engine.start_or_resume_session(cid)
         sid = out.session.session_id
         # Simulate candidate interrupting greeting to say address is outdated
         stale_msg = "Wait, that Kochi address is my old home."

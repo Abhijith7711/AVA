@@ -67,6 +67,8 @@ class TestValidatorsAndPlanner(unittest.TestCase):
         res = validate_email("  Rahul.Kumar@Gmail.com ")
         self.assertEqual(res.status, FieldStatus.VALID)
         self.assertEqual(res.normalized_value, "rahul.kumar@gmail.com")
+        self.assertEqual(validate_email("x@gmail.com").status, FieldStatus.NEEDS_CONFIRMATION)
+        self.assertEqual(validate_email("rahul@mailinator.com").status, FieldStatus.NEEDS_CONFIRMATION)
 
     def test_phonenumbers_library_cases(self) -> None:
         self.assertEqual(validate_phone("").status, FieldStatus.MISSING)
@@ -89,9 +91,16 @@ class TestValidatorsAndPlanner(unittest.TestCase):
         self.assertEqual(validate_full_name("Rahul123").status, FieldStatus.INVALID)
         self.assertEqual(validate_address("Kochi").status, FieldStatus.INCOMPLETE)
         self.assertEqual(validate_address("MG Road, Kochi").status, FieldStatus.INCOMPLETE)
+        self.assertEqual(validate_address("Kochi, 682016").status, FieldStatus.INCOMPLETE)
+        self.assertEqual(validate_address("12345 Main Street, Springfield").status, FieldStatus.INCOMPLETE)
+        self.assertEqual(validate_address("aa, bb, cc, 682016").status, FieldStatus.INCOMPLETE)
+        self.assertEqual(validate_address("Kochi Kochi Kochi 682016").status, FieldStatus.INCOMPLETE)
         self.assertEqual(validate_address("none").status, FieldStatus.INVALID)
         valid_addr = validate_address("House 14, Panampilly Nagar, Kochi, Kerala 682036")
         self.assertEqual(valid_addr.status, FieldStatus.VALID)
+        self.assertEqual(validate_address("12 MG Road Kochi 682 016").status, FieldStatus.VALID)
+        self.assertEqual(validate_address("221B Baker Street, London NW1 6XE").status, FieldStatus.VALID)
+        self.assertEqual(validate_address("1600 Amphitheatre Pkwy, Mountain View, CA 94043").status, FieldStatus.VALID)
 
 
 if __name__ == "__main__":

@@ -65,6 +65,51 @@ def has_audible_speech(wav_bytes: bytes, min_duration_sec: float = 0.2, min_rms:
         return len(wav_bytes) > 1000
 
 
+_DIGIT_WORDS = {
+    "0": "zero",
+    "1": "one",
+    "2": "two",
+    "3": "three",
+    "4": "four",
+    "5": "five",
+    "6": "six",
+    "7": "seven",
+    "8": "eight",
+    "9": "nine",
+}
+
+_PHONE_SPEECH_PATTERN = re.compile(
+    r"(?<!\w)(?:\+\d{1,3}[\s\-]?)?(?:\(?\d{2,5}\)?[\s\-]+){1,3}\d{3,5}(?!\w)|(?<!\d)\d{7,15}(?!\d)"
+)
+
+
+def format_phone_numbers_for_speech(text: str) -> str:
+    """Convert phone numbers in text into natural digit-by-digit spoken phrasing for TTS."""
+    if not text:
+        return text
+
+    def _replace_phone(match: re.Match[str]) -> str:
+        raw = match.group(0)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+            return raw
+
+        digits_only = re.sub(r"\D", "", raw)
+        has_plus = raw.lstrip().startswith("+")
+        if len(digits_only) < 7 and not has_plus:
+            return raw
+
+        groups = [re.sub(r"\D", "", part) for part in re.split(r"[\s\-()]+", raw.lstrip("+")) if re.sub(r"\D", "", part)]
+        if len(groups) == 1 and len(groups[0]) >= 7:
+            d = groups[0]
+            groups = [d[:5], d[5:]] if len(d) <= 11 else [d[i : i + 4] for i in range(0, len(d), 4)]
+
+        spoken_groups = [" ".join(_DIGIT_WORDS[ch] for ch in grp) for grp in groups]
+        spoken = ", ".join(spoken_groups)
+        return f"plus {spoken}" if has_plus else spoken
+
+    return _PHONE_SPEECH_PATTERN.sub(_replace_phone, text)
+
+
 def split_tts_chunks(text: str, max_chars: int = 190) -> list[str]:
     """Split text into <=190-char chunks respecting Groq Orpheus TTS 200-char limit."""
     cleaned = re.sub(r"\s+", " ", text).strip()
@@ -123,15 +168,11 @@ def merge_wav_chunks(wav_chunks: list[bytes]) -> bytes:
         return wav_chunks[0]
 
     out_buf = io.BytesIO()
-    params = None
     with wave.open(out_buf, "wb") as out_wf:
         for idx, chunk in enumerate(wav_chunks):
             with wave.open(io.BytesIO(chunk), "rb") as in_wf:
                 if idx == 0:
-                    params = in_wf.getparams()
-                    out_wf.setnchannels(params.nchannels)
-                    out_wf.setsampwidth(params.sampwidth)
-                    out_wf.setframerate(params.framerate)
+                    out_wf.setparams(in_wf.getparams())
                 out_wf.writeframes(in_wf.readframes(in_wf.getnframes()))
     return out_buf.getvalue()
 
@@ -155,7 +196,7 @@ class GroqSpeechService:
         self.settings = settings
         self._client: Optional[Groq] = (
             Groq(
-                api_key=settings.groq_api_key.strip(),
+                api_key=(settings.groq_api_key or "").strip(),
                 timeout=settings.groq_timeout_seconds,
             )
             if settings.has_valid_groq_key
@@ -193,7 +234,8 @@ class GroqSpeechService:
 
     def synthesize_speech(self, text: str) -> tuple[Optional[bytes], Optional[str]]:
         """Generate spoken WAV audio for AVA using Groq TTS."""
-        chunks = split_tts_chunks(text, max_chars=self.settings.groq_tts_max_chars)
+        spoken_text = format_phone_numbers_for_speech(text)
+        chunks = split_tts_chunks(spoken_text, max_chars=self.settings.groq_tts_max_chars)
         if not chunks:
             return None, None
         if self._client is None:

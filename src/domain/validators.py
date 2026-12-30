@@ -42,11 +42,10 @@ _PLACEHOLDERS = {
 }
 
 _NAME_PATTERN = re.compile(r"^[A-Za-z][A-Za-z\s.\-']+$")
-_INDIAN_PIN_PATTERN = re.compile(r"\b[1-9]\d{5}\b")
-_INTL_POSTAL_PATTERN = re.compile(
-    r"(?:\b\d{5}(?:-\d{4})?\b|\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b)",
-    re.IGNORECASE,
-)
+_INDIAN_PIN_PATTERN = re.compile(r"(?<!\d)[1-9]\d{2}\s?\d{3}(?!\d)")
+_US_ZIP_PATTERN = re.compile(r"(?:,\s*|\s+[A-Z]{2}\s+)(\d{5}(?:-\d{4})?)\s*$", re.IGNORECASE)
+_UK_POSTAL_PATTERN = re.compile(r"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b", re.IGNORECASE)
+_CA_POSTAL_PATTERN = re.compile(r"\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b", re.IGNORECASE)
 
 
 def _clean_text(value: Optional[str]) -> str:
@@ -133,6 +132,28 @@ def validate_full_name(value: Optional[str]) -> FieldAssessment:
     )
 
 
+_UNUSUAL_EMAIL_DOMAINS = {
+    "example.com",
+    "example.org",
+    "example.net",
+    "test.com",
+    "mailinator.com",
+    "tempmail.com",
+    "guerrillamail.com",
+    "yopmail.com",
+}
+
+
+def _is_unusual_email(normalized_email: str) -> bool:
+    """Detect syntactically valid but odd-looking emails that warrant quick confirmation."""
+    local, _, domain = normalized_email.partition("@")
+    if domain in _UNUSUAL_EMAIL_DOMAINS:
+        return True
+    if len(local) == 1 or re.search(r"\d{5,}", local) or "+" in local:
+        return True
+    return False
+
+
 def validate_email(value: Optional[str], needs_reconfirm: bool = False) -> FieldAssessment:
     """Validate email syntax deterministically using the email-validator library."""
     cleaned = _clean_text(value)
@@ -166,13 +187,18 @@ def validate_email(value: Optional[str], needs_reconfirm: bool = False) -> Field
             suggestion_hint="Please provide a valid email such as name@gmail.com.",
         )
 
+    is_unusual = _is_unusual_email(normalized)
     return _finalize_valid_or_reconfirm(
         field=FieldName.EMAIL,
         raw_value=value,
         normalized=normalized,
-        needs_reconfirm=needs_reconfirm,
+        needs_reconfirm=needs_reconfirm or is_unusual,
         valid_reason="Email address is valid.",
-        reconfirm_hint=f"Please confirm whether {normalized} is still your current email.",
+        reconfirm_hint=(
+            f"'{normalized}' looks a bit unusual—could you please confirm this is your correct email?"
+            if is_unusual and not needs_reconfirm
+            else f"Please confirm whether {normalized} is still your current email."
+        ),
     )
 
 
@@ -231,6 +257,17 @@ def validate_phone(
     )
 
 
+def _extract_postal_code(address: str) -> tuple[Optional[str], str]:
+    """Extract a valid postal/PIN code from an address and return (postal_code, remainder)."""
+    for pattern in (_INDIAN_PIN_PATTERN, _UK_POSTAL_PATTERN, _CA_POSTAL_PATTERN, _US_ZIP_PATTERN):
+        match = pattern.search(address)
+        if match:
+            postal = match.group(1) if match.lastindex else match.group(0)
+            remainder = (address[: match.start()] + " " + address[match.end() :]).strip(" ,-")
+            return postal.strip(), re.sub(r"\s+", " ", remainder).strip(" ,-")
+    return None, address
+
+
 def validate_address(value: Optional[str], needs_reconfirm: bool = False) -> FieldAssessment:
     """Validate residential address technical completeness (street/area + city + postal/PIN)."""
     cleaned = _clean_text(value)
@@ -252,21 +289,42 @@ def validate_address(value: Optional[str], needs_reconfirm: bool = False) -> Fie
             suggestion_hint="Please share your full street address, city, and PIN/postal code.",
         )
 
-    has_postal = bool(_INDIAN_PIN_PATTERN.search(cleaned) or _INTL_POSTAL_PATTERN.search(cleaned))
-    comma_parts = [p.strip() for p in cleaned.split(",") if p.strip()]
-    word_count = len(cleaned.split(" "))
+    postal_code, text_without_postal = _extract_postal_code(cleaned)
+    has_postal = postal_code is not None
 
-    text_without_postal = _INDIAN_PIN_PATTERN.sub("", _INTL_POSTAL_PATTERN.sub("", cleaned)).strip(" ,-")
-    alpha_words = [w for w in re.split(r"[\s,]+", text_without_postal) if re.search(r"[A-Za-z]", w)]
+    non_postal_tokens = [
+        tok.strip(".,-")
+        for tok in re.split(r"[\s,]+", text_without_postal)
+        if tok.strip(".,-")
+    ]
+    alpha_words = [
+        tok
+        for tok in non_postal_tokens
+        if re.search(r"[A-Za-z]{2,}", tok) and tok.lower() not in _PLACEHOLDERS
+    ]
+    unique_alpha_words = {w.lower() for w in alpha_words}
+    non_postal_comma_parts = [
+        p.strip()
+        for p in text_without_postal.split(",")
+        if p.strip() and re.search(r"[A-Za-z0-9]{2,}", p)
+    ]
+
+    has_enough_location_detail = (
+        len(non_postal_tokens) >= 3
+        and len(alpha_words) >= 2
+        and len(unique_alpha_words) >= 2
+        and sum(len(w) for w in alpha_words) >= 8
+        and ("," not in text_without_postal or len(non_postal_comma_parts) >= 2)
+    )
 
     missing_parts: list[str] = []
-    if len(comma_parts) < 3 and len(alpha_words) < 4:
+    if not has_enough_location_detail:
         missing_parts.append("house/street and locality/city details")
     if not has_postal:
         missing_parts.append("a valid PIN or postal code")
 
-    if missing_parts or word_count < 3:
-        missing_desc = " and ".join(missing_parts) if missing_parts else "full street, city, and PIN code details"
+    if missing_parts:
+        missing_desc = " and ".join(missing_parts)
         return FieldAssessment(
             field=FieldName.ADDRESS,
             status=FieldStatus.INCOMPLETE,

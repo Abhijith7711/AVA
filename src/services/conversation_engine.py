@@ -62,7 +62,7 @@ class ConversationEngine:
                 turns = self.repo.get_turns(existing.session_id)
                 last_ava = next(
                     (t.message for t in reversed(turns) if t.speaker == "AVA"),
-                    self._fallback_greeting(candidate, existing.field_assessments),
+                    f"Hi {candidate.full_name or 'there'}, I'm AVA. Ready to continue your check!",
                 )
                 return self._finalize_turn_output(
                     session=existing,
@@ -92,11 +92,17 @@ class ConversationEngine:
             self.repo.update_verification_status(candidate_id, VerificationStatus.IN_PROGRESS)
             candidate = self.repo.get_candidate(candidate_id) or candidate
 
-        fallback_greeting = self._fallback_greeting(candidate, assessments)
-        greeting_msg, api_error = self.llm.generate_greeting(
-            candidate=candidate,
-            assessments=assessments,
-            fallback_text=fallback_greeting,
+        needed = [f.label for f in build_question_queue(assessments)]
+        greeting_msg, api_error = self.llm.generate_reply(
+            situation=(
+                f"Greet candidate {candidate.full_name or 'Candidate'} warmly as AVA. "
+                + (
+                    f"Explain you'll quickly verify: {', '.join(needed)} before their HR interview."
+                    if needed
+                    else "Let them know all their details are complete and they can proceed to their HR interview."
+                )
+            ),
+            fallback_text=f"Hi {candidate.full_name or 'there'}, I'm AVA. Let's quickly check your details before your HR interview.",
         )
         return self._record_ava_turn(
             session=session,
@@ -130,17 +136,16 @@ class ConversationEngine:
         session.updated_at = utc_now_iso()
         self.repo.save_session(session)
 
-        fallback_q = self._fallback_question(session.field_assessments[next_field])
-        question, api_error = self.llm.phrase_outcome(
-            candidate=candidate,
-            assessments=session.field_assessments,
-            pending_proposals=session.pending_proposals,
-            just_saved_fields=[],
-            just_rejected_fields=[],
-            validation_errors=[],
-            next_focus_field=next_field,
-            is_complete=False,
-            fallback_text=fallback_q,
+        assessment = session.field_assessments[next_field]
+        if assessment.status == FieldStatus.NEEDS_CONFIRMATION:
+            val = assessment.normalized_value or assessment.raw_value
+            situation = f"Ask {candidate.full_name or 'the candidate'} warmly to confirm if '{val}' is their current {next_field.label.lower()}."
+        else:
+            situation = f"Ask {candidate.full_name or 'the candidate'} naturally and warmly for their {next_field.label.lower()}."
+
+        question, api_error = self.llm.generate_reply(
+            situation=situation,
+            fallback_text=f"Could you please share your {next_field.label.lower()}?",
         )
         return self._record_ava_turn(
             session=session,
@@ -332,7 +337,6 @@ class ConversationEngine:
             validation_errors=validation_errors,
             preferred_next_field=preferred,
             ai_default_reply=decision.ava_reply,
-            newly_staged=newly_staged,
             synthesize_audio=synthesize_audio,
         )
 
@@ -428,7 +432,7 @@ class ConversationEngine:
                 default_region=self.default_phone_region,
             )
             if assessment.status != FieldStatus.VALID:
-                validation_errors.append(f"{u_field.label}: {assessment.reason}")
+                validation_errors.append(assessment.suggestion_hint or f"Please share a valid {u_field.label.lower()}.")
                 continue
 
             proposed_val = assessment.normalized_value or raw_val
@@ -448,7 +452,6 @@ class ConversationEngine:
         validation_errors: list[str],
         preferred_next_field: Optional[FieldName],
         ai_default_reply: Optional[str],
-        newly_staged: Optional[list[PendingProposal]] = None,
         synthesize_audio: bool = True,
     ) -> TurnOutput:
         queue = build_question_queue(session.field_assessments)
@@ -456,7 +459,7 @@ class ConversationEngine:
             return self._complete_verification(
                 session=session,
                 candidate=candidate,
-                just_saved_fields=just_saved_fields,
+                ai_reply=ai_default_reply if not validation_errors else None,
                 synthesize_audio=synthesize_audio,
             )
 
@@ -471,39 +474,32 @@ class ConversationEngine:
         session.updated_at = utc_now_iso()
         self.repo.save_session(session)
 
-        # Grounded response phrasing whenever Python modified state, rejected, or caught a validation error
-        needs_grounded_rephrase = bool(
-            just_saved_fields
-            or just_rejected_fields
-            or validation_errors
-            or newly_staged
-            or not ai_default_reply
-        )
-
+        # Let the LLM drive the natural human reply whenever Python validation succeeded
         api_error: Optional[str] = None
-        if needs_grounded_rephrase:
-            fallback_msg = self._build_grounded_fallback(
-                session=session,
-                just_saved=just_saved_fields,
-                just_rejected=just_rejected_fields,
-                validation_errors=validation_errors,
-                next_focus=next_focus,
-            )
-            required_vals = [p.proposed_value for p in session.pending_proposals] if session.pending_proposals else None
-            ava_msg, api_error = self.llm.phrase_outcome(
-                candidate=candidate,
-                assessments=session.field_assessments,
-                pending_proposals=session.pending_proposals,
-                just_saved_fields=just_saved_fields,
-                just_rejected_fields=just_rejected_fields,
-                validation_errors=validation_errors,
-                next_focus_field=next_focus,
-                is_complete=False,
-                fallback_text=fallback_msg,
-                required_substrings=required_vals,
-            )
-        else:
+        if ai_default_reply and not validation_errors:
             ava_msg = ai_default_reply.strip()
+        else:
+            events: list[str] = []
+            if just_saved_fields:
+                events.append(f"Confirmed and saved: {', '.join(f.label.lower() for f in just_saved_fields)}.")
+            if just_rejected_fields:
+                events.append(f"Did not save: {', '.join(f.label.lower() for f in just_rejected_fields)}.")
+            if validation_errors:
+                events.append(f"Validation issue: {' '.join(validation_errors)}")
+            if session.pending_proposals:
+                pending_str = ", ".join(f"{p.field.label.lower()}: {p.proposed_value}" for p in session.pending_proposals)
+                events.append(f"Ask candidate to confirm saving: {pending_str}.")
+            elif next_focus:
+                a = session.field_assessments[next_focus]
+                if a.status == FieldStatus.NEEDS_CONFIRMATION:
+                    events.append(f"Ask candidate to confirm stored {next_focus.label.lower()}: {a.normalized_value or a.raw_value}.")
+                else:
+                    events.append(f"Ask candidate warmly for their {next_focus.label.lower()}.")
+
+            ava_msg, api_error = self.llm.generate_reply(
+                situation=" ".join(events),
+                fallback_text=" ".join(validation_errors) or f"Could you please share your {next_focus.label.lower() if next_focus else 'details'}?",
+            )
 
         return self._record_ava_turn(
             session=session,
@@ -518,7 +514,8 @@ class ConversationEngine:
         self,
         session: VerificationSession,
         candidate: Candidate,
-        just_saved_fields: list[FieldName],
+        just_saved_fields: list[FieldName] = (),
+        ai_reply: Optional[str] = None,
         synthesize_audio: bool = True,
     ) -> TurnOutput:
         now = utc_now_iso()
@@ -537,21 +534,14 @@ class ConversationEngine:
         )
         refreshed = self.repo.get_candidate(candidate.candidate_id) or candidate
         first_name = (refreshed.full_name or "there").split(" ")[0]
-        fallback_msg = (
-            f"Thank you, {first_name}! All of your personal details are verified and saved. "
-            "I'll now hand you over to your HR interviewer—best of luck!"
-        )
-        ava_msg, api_error = self.llm.phrase_outcome(
-            candidate=refreshed,
-            assessments=session.field_assessments,
-            pending_proposals=[],
-            just_saved_fields=just_saved_fields,
-            just_rejected_fields=[],
-            validation_errors=[],
-            next_focus_field=None,
-            is_complete=True,
-            fallback_text=fallback_msg,
-        )
+        api_error: Optional[str] = None
+        if ai_reply and ai_reply.strip():
+            ava_msg = ai_reply.strip()
+        else:
+            ava_msg, api_error = self.llm.generate_reply(
+                situation=f"Warmly thank {first_name}, confirm all details are saved, and hand off to their HR interview.",
+                fallback_text=f"Thank you, {first_name}! All your details are saved and you're ready for your HR interview.",
+            )
         return self._record_ava_turn(
             session=session,
             candidate=refreshed,
@@ -627,58 +617,6 @@ class ConversationEngine:
         if candidate is None:
             raise ValueError(f"Candidate {session.candidate_id} not found.")
         return session, candidate
-
-    @staticmethod
-    def _fallback_greeting(
-        candidate: Candidate,
-        assessments: dict[FieldName, FieldAssessment],
-    ) -> str:
-        name_valid = assessments[FieldName.FULL_NAME].status == FieldStatus.VALID
-        name = (candidate.full_name or "").split(" ")[0] if name_valid else "there"
-        queue = build_question_queue(assessments)
-        if not queue:
-            return (
-                f"Hi {name}, I'm AVA, your virtual HR assistant. "
-                "All your profile details look complete and valid—ready to head into your HR interview!"
-            )
-        return (
-            f"Hi {name}, I'm AVA, your virtual HR assistant. "
-            "Before your HR interview starts, let's quickly verify a few details on your profile."
-        )
-
-    @staticmethod
-    def _fallback_question(assessment: FieldAssessment) -> str:
-        label = assessment.field.label.lower()
-        if assessment.status == FieldStatus.MISSING:
-            return f"Your {label} is currently missing. Could you share it with me?"
-        if assessment.status == FieldStatus.NEEDS_CONFIRMATION:
-            val = assessment.normalized_value or assessment.raw_value
-            return f"We have '{val}' for your {label}. Is that still accurate?"
-        return f"Your stored {label} ('{assessment.raw_value}') needs updating. {assessment.suggestion_hint}"
-
-    def _build_grounded_fallback(
-        self,
-        session: VerificationSession,
-        just_saved: list[FieldName],
-        just_rejected: list[FieldName],
-        validation_errors: list[str],
-        next_focus: Optional[FieldName],
-    ) -> str:
-        parts: list[str] = []
-        if just_saved:
-            saved_labels = ", ".join(f.label.lower() for f in just_saved)
-            parts.append(f"I've saved your {saved_labels}.")
-        if just_rejected:
-            rej_labels = ", ".join(f.label.lower() for f in just_rejected)
-            parts.append(f"No problem, I did not update your {rej_labels}.")
-        if validation_errors:
-            parts.append(" ".join(validation_errors))
-        if session.pending_proposals:
-            summary = ", ".join(f"{p.field.label.lower()} as '{p.proposed_value}'" for p in session.pending_proposals)
-            parts.append(f"Please confirm if I should save your {summary}.")
-        elif next_focus:
-            parts.append(self._fallback_question(session.field_assessments[next_focus]))
-        return " ".join(parts).strip()
 
     @staticmethod
     def _avatar_for_state(state: ConversationState) -> AvatarState:

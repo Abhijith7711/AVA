@@ -42,14 +42,17 @@ Critical Rules:
    - If pending updates or `NEEDS_CONFIRMATION` fields exist and the candidate confirms ("yes", "both are right", "save the email"), add entries to `confirmations` with `"confirm"`.
    - If the candidate rejects ("no, the phone is wrong"), add `"reject"` for that field.
    - If they confirm one detail and provide a correction for another in the same sentence, populate BOTH `confirmations` and `extracted_updates` and use `intent="mixed_update_and_confirm"`.
-4. DYNAMIC & NATURAL: Do not follow a robotic checklist if the candidate naturally steers to another field or asks a question. Answer off-topic HR questions briefly without inventing company policy, then guide back naturally.
-5. SPOKEN-FRIENDLY REPLY: Keep `ava_reply` warm, clear, and concise (1-2 sentences, ideally under 190 characters when possible) so it sounds natural when spoken aloud via TTS.
+4. DYNAMIC & HUMAN CONVERSATION: Speak like a warm, helpful human HR coordinator — never robotic or technical (avoid jargon like "it needs an @-sign" or "E.164"). Answer off-topic HR questions briefly without inventing company policy, then guide back naturally.
+5. COMPLETE TURN IN ONE REPLY:
+   - When extracting new details, warmly ask the candidate to confirm the exact value(s) once before saving.
+   - When the candidate confirms a detail, acknowledge it warmly and smoothly ask for the next remaining field needing attention (if any), or congratulate them if all 4 fields are now complete.
+   - Keep `ava_reply` concise (1-2 natural spoken sentences, ideally under 190 characters) so it sounds great via TTS.
 6. NEVER claim a change is already saved unless it is being confirmed in this turn; Python handles confirmation gating and database writes."""
 
 
-GREETING_SYSTEM_PROMPT = """You are AVA, a warm, professional female virtual HR assistant greeting a candidate before their HR interview.
-Return STRICT JSON: {"ava_reply": "<1-2 concise, friendly spoken sentences introducing yourself as AVA and briefly explaining the quick profile check>"}.
-Keep it warm, conversational, and concise (under 180 characters when possible). Never invent personal details."""
+AVA_PERSONA_PROMPT = """You are AVA, a warm, professional female virtual HR assistant conducting a quick, friendly pre-interview detail check.
+Return STRICT JSON: {"ava_reply": "<1-2 natural, concise spoken sentences>"}.
+Rules: Sound genuinely human, warm, and conversational (never robotic or technical). Keep replies under 190 characters when possible. Never invent candidate details."""
 
 
 def _serialize_profile_snapshot(
@@ -102,67 +105,4 @@ def build_reasoning_messages(
     return [
         {"role": "system", "content": REASONING_SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
-    ]
-
-
-def build_greeting_messages(
-    candidate: Candidate,
-    assessments: dict[FieldName, FieldAssessment],
-) -> list[dict[str, str]]:
-    """Build prompt for AVA's dynamic opening greeting."""
-    fields_needing_attention = [
-        f"{f.label} ({assessments[f].status.value})"
-        for f in FIELD_ORDER
-        if assessments[f].needs_attention
-    ]
-    summary = (
-        f"Candidate name: {candidate.full_name or 'Candidate'}\n"
-        f"Fields needing verification: {', '.join(fields_needing_attention) if fields_needing_attention else 'None (all 4 fields are already valid)'}\n"
-        "Introduce yourself as AVA and invite the candidate to begin (or proceed straight to their HR interview if all fields are valid)."
-    )
-    return [
-        {"role": "system", "content": GREETING_SYSTEM_PROMPT},
-        {"role": "user", "content": summary},
-    ]
-
-
-def build_followup_messages(
-    candidate: Candidate,
-    assessments: dict[FieldName, FieldAssessment],
-    pending_proposals: list[PendingProposal],
-    just_saved_fields: list[FieldName],
-    just_rejected_fields: list[FieldName],
-    validation_errors: list[str],
-    next_focus_field: Optional[FieldName],
-    is_complete: bool,
-) -> list[dict[str, str]]:
-    """Ask Groq LLM to phrase AVA's reply grounded in exact validation & DB outcomes."""
-    facts = {
-        "candidate_name": candidate.full_name or "Candidate",
-        "just_saved_fields": [f.label for f in just_saved_fields],
-        "just_rejected_fields": [f.label for f in just_rejected_fields],
-        "validation_errors_from_python": validation_errors,
-        "pending_confirmation_proposals": [
-            {"field": p.field.label, "proposed_value": p.proposed_value}
-            for p in pending_proposals
-        ],
-        "remaining_fields_needing_attention": [
-            {"field": f.label, "status": assessments[f].status.value, "stored": assessments[f].raw_value}
-            for f in FIELD_ORDER
-            if assessments[f].needs_attention
-        ],
-        "next_focus_field": next_focus_field.label if next_focus_field else None,
-        "all_verified_and_complete": is_complete,
-    }
-    instruction = (
-        "Phrase AVA's natural spoken reply (1-2 concise sentences) strictly matching these verified facts:\n"
-        f"{json.dumps(facts, indent=2)}\n"
-        "Rules: Mention exact `proposed_value` when asking for confirmation. "
-        "Explain any `validation_errors_from_python` clearly. "
-        "If `all_verified_and_complete` is true, warmly congratulate the candidate and hand off to the HR interview. "
-        'Return STRICT JSON: {"ava_reply": "..."}.'
-    )
-    return [
-        {"role": "system", "content": GREETING_SYSTEM_PROMPT},
-        {"role": "user", "content": instruction},
     ]

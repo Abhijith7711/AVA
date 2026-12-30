@@ -89,11 +89,12 @@ def render_status_panel(
             st.caption("No changes saved yet. AVA only updates a detail after you confirm.")
         else:
             for item in history:
-                prev_txt = item.previous_value if item.previous_value else "(empty)"
+                prev_txt = (item.previous_value or "(empty)").replace("`", "'")
+                next_txt = (item.updated_value or "").replace("`", "'")
                 outcome = "Saved" if item.confirmation_status.value == "CONFIRMED" else "Skipped"
                 st.markdown(
                     f"**{item.field_name.label}** ({outcome})  \n"
-                    f"`{prev_txt}` → `{item.updated_value}`"
+                    f"`{prev_txt}` → `{next_txt}`"
                 )
                 st.divider()
 

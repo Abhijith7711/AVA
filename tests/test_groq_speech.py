@@ -9,6 +9,7 @@ import numpy as np
 
 from src.audio.groq_speech import (
     GroqSpeechService,
+    format_phone_numbers_for_speech,
     has_audible_speech,
     merge_wav_chunks,
     normalize_spoken_transcript,
@@ -97,6 +98,20 @@ class TestGroqSpeechService(unittest.TestCase):
         wav_out, tts_err = speech.synthesize_speech("Thank you, Rahul!")
         self.assertEqual(wav_out, sample_wav)
         self.assertIsNone(tts_err)
+
+    def test_phone_numbers_formatted_for_human_speech(self) -> None:
+        self.assertEqual(
+            format_phone_numbers_for_speech("Confirm +91 98765 43210 please."),
+            "Confirm plus nine one, nine eight seven six five, four three two one zero please.",
+        )
+        self.assertEqual(
+            format_phone_numbers_for_speech("Your stored number 98765432101 needs updating."),
+            "Your stored number nine eight seven six five, four three two one zero one needs updating.",
+        )
+        self.assertEqual(
+            format_phone_numbers_for_speech("Address: MG Road, Kochi 682 016"),
+            "Address: MG Road, Kochi 682 016",
+        )
 
 
 if __name__ == "__main__":

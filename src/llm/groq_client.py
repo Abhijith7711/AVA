@@ -20,8 +20,7 @@ from src.domain.models import (
     PendingProposal,
 )
 from src.llm.prompts import (
-    build_followup_messages,
-    build_greeting_messages,
+    AVA_PERSONA_PROMPT,
     build_reasoning_messages,
 )
 
@@ -38,10 +37,9 @@ class LLMServiceProtocol(Protocol):
 
     def is_configured(self) -> bool: ...
 
-    def generate_greeting(
+    def generate_reply(
         self,
-        candidate: Candidate,
-        assessments: dict[FieldName, FieldAssessment],
+        situation: str,
         fallback_text: str,
     ) -> tuple[str, Optional[str]]: ...
 
@@ -56,20 +54,6 @@ class LLMServiceProtocol(Protocol):
         user_message: str,
     ) -> tuple[Optional[GroqTurnDecision], Optional[str]]: ...
 
-    def phrase_outcome(
-        self,
-        candidate: Candidate,
-        assessments: dict[FieldName, FieldAssessment],
-        pending_proposals: list[PendingProposal],
-        just_saved_fields: list[FieldName],
-        just_rejected_fields: list[FieldName],
-        validation_errors: list[str],
-        next_focus_field: Optional[FieldName],
-        is_complete: bool,
-        fallback_text: str,
-        required_substrings: Optional[list[str]] = None,
-    ) -> tuple[str, Optional[str]]: ...
-
 
 class GroqLLMService:
     """Backend Groq LLM client with strict Pydantic JSON validation and graceful error handling."""
@@ -78,7 +62,7 @@ class GroqLLMService:
         self.settings = settings
         self._client: Optional[Groq] = (
             Groq(
-                api_key=settings.groq_api_key.strip(),
+                api_key=(settings.groq_api_key or "").strip(),
                 timeout=settings.groq_timeout_seconds,
             )
             if settings.has_valid_groq_key
@@ -135,13 +119,12 @@ class GroqLLMService:
             completion = self._client.chat.completions.create(**kwargs)
             return self._extract_json_object(completion.choices[0].message.content or "")
 
-    def generate_greeting(
+    def generate_reply(
         self,
-        candidate: Candidate,
-        assessments: dict[FieldName, FieldAssessment],
+        situation: str,
         fallback_text: str,
     ) -> tuple[str, Optional[str]]:
-        """Generate AVA's dynamic greeting via Groq LLM."""
+        """Generate a warm, human-sounding AVA reply for any conversation step."""
         if self._client is None:
             return fallback_text, (
                 "GROQ_API_KEY is not configured in Streamlit Secrets or .env. "
@@ -149,14 +132,17 @@ class GroqLLMService:
             )
         try:
             raw = self._chat_json(
-                build_greeting_messages(candidate, assessments),
+                [
+                    {"role": "system", "content": AVA_PERSONA_PROMPT},
+                    {"role": "user", "content": situation},
+                ],
                 temperature=0.4,
                 max_tokens=160,
             )
             parsed = _ReplyOnly.model_validate_json(raw)
             return parsed.ava_reply.strip(), None
         except Exception as exc:
-            return fallback_text, f"Groq LLM greeting error: {exc}"
+            return fallback_text, f"Groq LLM error: {exc}"
 
     def reason_turn(
         self,
@@ -183,58 +169,15 @@ class GroqLLMService:
         )
 
         last_err: Optional[str] = None
-        for attempt in range(2):
+        for _ in range(2):
             try:
                 raw = self._chat_json(messages, temperature=0.2, max_tokens=450)
                 decision = GroqTurnDecision.model_validate_json(raw)
                 return decision, None
             except (ValidationError, json.JSONDecodeError, ValueError) as exc:
                 last_err = f"Invalid structured output from Groq LLM: {exc}"
-                if attempt == 0:
-                    continue
             except Exception as exc:
                 last_err = f"Groq LLM API error: {exc}"
                 break
 
         return None, last_err
-
-    def phrase_outcome(
-        self,
-        candidate: Candidate,
-        assessments: dict[FieldName, FieldAssessment],
-        pending_proposals: list[PendingProposal],
-        just_saved_fields: list[FieldName],
-        just_rejected_fields: list[FieldName],
-        validation_errors: list[str],
-        next_focus_field: Optional[FieldName],
-        is_complete: bool,
-        fallback_text: str,
-        required_substrings: Optional[list[str]] = None,
-    ) -> tuple[str, Optional[str]]:
-        """Generate natural spoken response grounded in exact Python verification outcomes."""
-        if self._client is None:
-            return fallback_text, None
-        try:
-            raw = self._chat_json(
-                build_followup_messages(
-                    candidate=candidate,
-                    assessments=assessments,
-                    pending_proposals=pending_proposals,
-                    just_saved_fields=just_saved_fields,
-                    just_rejected_fields=just_rejected_fields,
-                    validation_errors=validation_errors,
-                    next_focus_field=next_focus_field,
-                    is_complete=is_complete,
-                ),
-                temperature=0.35,
-                max_tokens=200,
-            )
-            parsed = _ReplyOnly.model_validate_json(raw)
-            reply = parsed.ava_reply.strip()
-            if required_substrings:
-                for req in required_substrings:
-                    if req not in reply:
-                        return fallback_text, None
-            return reply, None
-        except Exception as exc:
-            return fallback_text, f"Groq LLM phrasing fallback used: {exc}"

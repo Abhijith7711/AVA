@@ -66,7 +66,10 @@ def main() -> None:
         return
 
     candidate_map = {c.candidate_id: c for c in candidates}
-    if "selected_candidate_id" not in st.session_state:
+    if (
+        "selected_candidate_id" not in st.session_state
+        or st.session_state["selected_candidate_id"] not in candidate_map
+    ):
         st.session_state["selected_candidate_id"] = candidates[0].candidate_id
 
     # Compact header + candidate picker + reset
@@ -106,6 +109,8 @@ def main() -> None:
 
     if turn_output.api_error:
         st.error(turn_output.api_error)
+    if turn_output.tts_error:
+        st.caption(turn_output.tts_error)
 
     col_stage, col_status = st.columns([1.8, 1.0], gap="large")
 
@@ -139,22 +144,27 @@ def main() -> None:
                     st.rerun()
 
                 elif action == "voice_audio" and voice_event.get("audio_b64"):
-                    audio_bytes = base64.b64decode(voice_event["audio_b64"])
-                    hint = (
-                        f"Candidate replying about {active_label}. " if active_label else ""
-                    ) + "Name, email, phone number, residential address, yes or no."
-                    with st.spinner("Listening & thinking..."):
-                        transcript, voice_turn, stt_err = backend.process_voice_turn(
-                            session_id=session.session_id,
-                            audio_bytes=audio_bytes,
-                            prompt_hint=hint,
-                        )
-                    if voice_turn is not None:
-                        st.session_state["last_voice_transcript"] = transcript
-                        st.session_state["turn_output"] = voice_turn
-                        st.rerun()
-                    else:
-                        st.warning(stt_err or "I couldn't hear that clearly. Please try again.")
+                    try:
+                        audio_bytes = base64.b64decode(voice_event["audio_b64"], validate=True)
+                    except (ValueError, TypeError):
+                        st.warning("Received invalid audio data. Please try speaking again.")
+                        audio_bytes = b""
+                    if audio_bytes:
+                        hint = (
+                            f"Candidate replying about {active_label}. " if active_label else ""
+                        ) + "Name, email, phone number, residential address, yes or no."
+                        with st.spinner("Listening & thinking..."):
+                            transcript, voice_turn, stt_err = backend.process_voice_turn(
+                                session_id=session.session_id,
+                                audio_bytes=audio_bytes,
+                                prompt_hint=hint,
+                            )
+                        if voice_turn is not None:
+                            st.session_state["last_voice_transcript"] = transcript
+                            st.session_state["turn_output"] = voice_turn
+                            st.rerun()
+                        else:
+                            st.warning(stt_err or "I couldn't hear that clearly. Please try again.")
 
         # Simple contextual actions
         if state == ConversationState.GREETING:

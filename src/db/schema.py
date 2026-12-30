@@ -75,34 +75,10 @@ DDL_STATEMENTS: tuple[str, ...] = (
 
 SEED_CANDIDATES: tuple[dict[str, object], ...] = (
     {
-        "full_name": "Rahul",
+        "full_name": "Rahul Kumar",
         "email": "hiii",
         "phone": "98765432101",
         "address": "Kochi",
-        "needs_reconfirm": 0,
-        "verification_status": "PENDING",
-    },
-    {
-        "full_name": "Ananya",
-        "email": "ananya@gmail.com",
-        "phone": "+91 9847012345",
-        "address": "Flat 4B, Skyline Apartments, MG Road, Kochi, Kerala 682016",
-        "needs_reconfirm": 0,
-        "verification_status": "PENDING",
-    },
-    {
-        "full_name": "Vikram",
-        "email": "",
-        "phone": "9895011223",
-        "address": "MG Road, Ernakulam",
-        "needs_reconfirm": 1,
-        "verification_status": "PENDING",
-    },
-    {
-        "full_name": "Meera",
-        "email": "meera.k@company",
-        "phone": "",
-        "address": "House 12, Seaport Airport Road, Kakkanad, Kochi 682030",
         "needs_reconfirm": 0,
         "verification_status": "PENDING",
     },
@@ -116,6 +92,7 @@ def utc_now_iso() -> str:
 
 def initialize_database(conn: sqlite3.Connection) -> None:
     """Create tables/indexes if absent, apply safe migrations, and seed sample candidates."""
+    conn.execute("PRAGMA journal_mode = WAL;")
     for stmt in DDL_STATEMENTS:
         conn.execute(stmt)
 

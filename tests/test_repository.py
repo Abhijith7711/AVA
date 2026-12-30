@@ -19,8 +19,8 @@ class TestCandidateRepository(unittest.TestCase):
 
     def test_seed_candidates_loaded(self) -> None:
         candidates = self.repo.list_candidates()
-        self.assertEqual(len(candidates), 4)
-        self.assertEqual(candidates[0].full_name, "Rahul")
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0].full_name, "Rahul Kumar")
         self.assertEqual(candidates[0].email, "hiii")
 
     def test_confirmed_and_rejected_audit_with_session(self) -> None:
