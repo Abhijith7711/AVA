@@ -35,6 +35,10 @@ class TestGroqSpeechService(unittest.TestCase):
             "My email is rahul.kumar@gmail.com",
         )
         self.assertEqual(
+            normalize_spoken_transcript("My email is rahul at gmail.com"),
+            "My email is rahul@gmail.com",
+        )
+        self.assertEqual(
             normalize_spoken_transcript("I live at Flat 4B, Marine Drive, Kochi 682031"),
             "I live at Flat 4B, Marine Drive, Kochi 682031",
         )

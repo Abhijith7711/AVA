@@ -1109,6 +1109,9 @@
           }
         } else {
           speechEl.textContent = msg;
+          if (haloEl.getAttribute("data-state") === "thinking") {
+            onAvaFinishedSpeaking();
+          }
         }
 
         if (currentArgs.conversation_state === "HANDOFF" || currentArgs.conversation_state === "VERIFICATION_COMPLETE") {

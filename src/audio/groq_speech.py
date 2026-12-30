@@ -15,7 +15,7 @@ from src.config import Settings
 _EMAIL_SPOKEN_PATTERN = re.compile(
     r"\b([A-Za-z0-9._%+-]+(?:\s+(?:dot|underscore|dash|hyphen)\s+[A-Za-z0-9._%+-]+)*)"
     r"\s+(?:at\s+the\s+rate(?:\s+of)?|at)\s+"
-    r"([A-Za-z0-9-]+(?:\s+dot\s+[A-Za-z0-9-]+)+)\b",
+    r"([A-Za-z0-9-]+(?:(?:\s+dot\s+|\.)[A-Za-z0-9-]+)+)\b",
     re.IGNORECASE,
 )
 
