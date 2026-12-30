@@ -990,10 +990,13 @@
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(formatForSpeech(text));
           const voices = window.speechSynthesis.getVoices() || [];
-          const pick = voices.find(v => v.lang.startsWith("en") && /Aria|Jenny|Zira|Hazel|Natural/i.test(v.name))
+          const pick = voices.find(v => v.lang.startsWith("en") && /Natural|Aria|Jenny|Ava|Samantha/i.test(v.name))
+            || voices.find(v => v.lang.startsWith("en") && /Google UK English Female/i.test(v.name))
+            || voices.find(v => v.lang.startsWith("en") && /Google US English|Google UK English/i.test(v.name))
+            || voices.find(v => v.lang.startsWith("en") && !/David|Mark|George/i.test(v.name))
             || voices.find(v => v.lang.startsWith("en"));
           if (pick) utter.voice = pick;
-          utter.rate = 1.0;
+          utter.rate = 0.95;
           let started = false;
           utter.onstart = () => {
             started = true;
