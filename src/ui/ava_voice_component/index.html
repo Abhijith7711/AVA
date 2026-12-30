@@ -990,12 +990,10 @@
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(formatForSpeech(text));
           const voices = window.speechSynthesis.getVoices() || [];
-          const pick = voices.find(v => v.lang.startsWith("en") && /Natural|Online|Google.*English|Aria|Jenny|Ava|Samantha/i.test(v.name))
-            || voices.find(v => v.lang.startsWith("en") && /Hazel|Zira|Susan/i.test(v.name))
+          const pick = voices.find(v => v.lang.startsWith("en") && /Aria|Jenny|Zira|Hazel|Natural/i.test(v.name))
             || voices.find(v => v.lang.startsWith("en"));
           if (pick) utter.voice = pick;
-          utter.rate = 0.92;
-          utter.pitch = 1.0;
+          utter.rate = 1.0;
           let started = false;
           utter.onstart = () => {
             started = true;
@@ -1039,7 +1037,6 @@
 
         audioEl.src = `data:${mime};base64,${audioB64}`;
         audioEl.currentTime = 0;
-        audioEl.playbackRate = 0.96;
         audioEl.onplay = () => {
           startSpeakingVisuals();
           hintEl.textContent = "AVA is speaking via Groq TTS...";
