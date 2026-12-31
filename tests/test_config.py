@@ -27,6 +27,20 @@ class TestSettingsConfiguration(unittest.TestCase):
         self.assertIs(backend.settings, backend.llm.settings)
         self.assertIs(backend.settings, backend.speech.settings)
 
+    def test_streamlit_secrets_override_models_and_options(self) -> None:
+        with patch(
+            "src.config.st.secrets",
+            {
+                "GROQ_API_KEY": "gsk_streamlit",
+                "GROQ_LLM_MODEL": "openai/gpt-oss-120b",
+                "GROQ_STT_MODEL": "whisper-large-v3",
+            },
+        ):
+            settings = get_settings()
+
+        self.assertEqual(settings.groq_llm_model, "openai/gpt-oss-120b")
+        self.assertEqual(settings.groq_stt_model, "whisper-large-v3")
+
     def test_local_environment_key_is_used_without_streamlit_secrets(self) -> None:
         missing_secrets = MagicMock()
         missing_secrets.get.side_effect = StreamlitSecretNotFoundError("missing")

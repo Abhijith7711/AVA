@@ -50,11 +50,15 @@ class Settings(BaseSettings):
 
 def get_settings() -> Settings:
     """Create settings, preferring Streamlit Cloud secrets when available."""
-    try:
-        groq_api_key = st.secrets.get("GROQ_API_KEY")
-    except StreamlitSecretNotFoundError:
-        groq_api_key = None
-
-    if groq_api_key:
-        return Settings(groq_api_key=groq_api_key)
-    return Settings()
+    overrides: dict[str, object] = {}
+    for field_name, field_info in Settings.model_fields.items():
+        alias = field_info.validation_alias or field_name.upper()
+        if not isinstance(alias, str):
+            continue
+        try:
+            val = st.secrets.get(alias)
+        except StreamlitSecretNotFoundError:
+            break
+        if val is not None:
+            overrides[field_name] = val
+    return Settings(**overrides)
