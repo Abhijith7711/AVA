@@ -150,8 +150,9 @@ def main() -> None:
                         st.warning("Received invalid audio data. Please try speaking again.")
                         audio_bytes = b""
                     if audio_bytes:
+                        first_name = (candidate.full_name or "").split(" ")[0]
                         hint = (
-                            f"Candidate replying about {active_label}. " if active_label else ""
+                            f"{first_name}, {active_label}. " if (first_name and active_label) else f"{active_label}. " if active_label else ""
                         ) + "Name, email, phone number, residential address, yes or no."
                         with st.spinner("Listening & thinking..."):
                             transcript, voice_turn, stt_err = backend.process_voice_turn(
