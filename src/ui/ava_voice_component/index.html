@@ -679,7 +679,7 @@
       let captureStartTime = 0;
       let micSampleRate = 16000;
 
-      const SPEECH_THRESHOLD = 0.018;
+      const SPEECH_THRESHOLD = 0.022;
       const SILENCE_HANG_MS = 1400;
       const MAX_CAPTURE_MS = 25000;
 
@@ -841,7 +841,7 @@
             const now = Date.now();
             if (rms > SPEECH_THRESHOLD) {
               speechFrames += 1;
-              if (speechFrames >= 2) {
+              if (speechFrames >= 3) {
                 speechDetected = true;
                 lastSpeechTime = now;
                 haloEl.classList.add("hearing-speech");

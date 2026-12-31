@@ -24,7 +24,7 @@ class Settings(BaseSettings):
 
     groq_api_key: Optional[str] = Field(default=None, validation_alias="GROQ_API_KEY")
     groq_llm_model: str = Field(default="llama-3.3-70b-versatile", validation_alias="GROQ_LLM_MODEL")
-    groq_stt_model: str = Field(default="whisper-large-v3-turbo", validation_alias="GROQ_STT_MODEL")
+    groq_stt_model: str = Field(default="whisper-large-v3", validation_alias="GROQ_STT_MODEL")
     groq_tts_model: str = Field(default="canopylabs/orpheus-v1-english", validation_alias="GROQ_TTS_MODEL")
     groq_tts_voice: str = Field(default="diana", validation_alias="GROQ_TTS_VOICE")
     groq_tts_max_chars: int = Field(default=190, validation_alias="GROQ_TTS_MAX_CHARS")
