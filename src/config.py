@@ -20,6 +20,7 @@ class Settings(BaseSettings):
         env_file=str(BASE_DIR / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     groq_api_key: Optional[str] = Field(default=None, validation_alias="GROQ_API_KEY")
